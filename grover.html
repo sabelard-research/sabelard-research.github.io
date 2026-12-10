@@ -99,13 +99,17 @@ dl.st dt{color:var(--mute)}dl.st dd{margin:0;text-align:right;font-weight:700;wh
       <span class="seg" id="cSeg"><button class="btn" data-n="8">8</button><button class="btn" data-n="16">16</button><button class="btn" data-n="32">32</button></span>
       <button id="cNew" class="btn fill">Nouvelle partie</button>
     </div>
-    <dl class="st">
-      <dt>Parties jouées</dt><dd id="cGames">0</dd>
-      <dt>Moyenne de la salle</dt><dd id="cAvg">–</dd>
-      <dt>Moyenne théorique</dt><dd id="cTh"></dd>
-    </dl>
-    <p style="margin:16px 0 0"><a class="go" href="#grover" id="cGo"></a></p>
-  </div>
+ <dl class="st">
+    <h3 id="cStatT" style="margin-top:18px;font-size:18px">Scores avec 16 cartes</h3>
+   <dl class="st" style="margin-top:8px">
+       <dt>Parties jouées</dt><dd id="cGames">0</dd>
+       <dt>Moyenne de la salle</dt><dd id="cAvg">–</dd>
+     <dt>Meilleur score</dt><dd id="cBest">–</dd>
+       <dt>Moyenne théorique</dt><dd id="cTh"></dd>
+     </dl>
+    <button id="cClear" class="btn" style="margin-top:14px;min-height:40px;font-size:15px">Effacer les scores de cette taille</button>
+     <p style="margin:16px 0 0"><a class="go" href="#grover" id="cGo"></a></p>
+   </div>
 </div></section>
 
 <style>
@@ -284,7 +288,7 @@ function route(){
 }
 
 /* --- défi classique --- */
-let cN=16,cT=0,cTries=0,cDone=false;const games=[];
+let cN=16,cT=0,cTries=0,cDone=false;const games={8:[],16:[],32:[]};
 const board=$('#board');
 function cNew(){
   cT=rnd(cN);cTries=0;cDone=false;
@@ -295,20 +299,24 @@ function cNew(){
 }
 function cUpd(){
   $('#cTries').textContent=cTries;$('#cUnit').textContent=cTries>1?'essais':'essai';
-  $('#cGames').textContent=games.length;
-  $('#cAvg').textContent=games.length?f1.format(games.reduce((s,x)=>s+x,0)/games.length)+' essais':'–';
+  const g=games[cN];
+  $('#cStatT').textContent=`Scores avec ${cN} cartes`;
+  $('#cGames').textContent=g.length;
+  $('#cAvg').textContent=g.length?f1.format(g.reduce((s,x)=>s+x,0)/g.length)+' essais':'–';
+  $('#cBest').textContent=g.length?Math.min(...g)+' essai'+(Math.min(...g)>1?'s':''):'–';
   $('#cTh').textContent=f1.format((cN+1)/2)+' essais';
   const k=kOpt(cN);$('#cGo').textContent=`Avec Grover, ${cN} cartes : ${k} appels à l'oracle, ${pc(pK(cN,k))} de réussite →`;
 }
 board.addEventListener('click',e=>{
   const c=e.target.closest('.card');if(!c||cDone||c.classList.contains('up'))return;
   const i=+c.dataset.i;cTries++;c.classList.add('up');
-  if(i===cT){c.classList.add('win');c.textContent='★';cDone=true;games.push(cTries);$('#cMsg').textContent=`Trouvée en ${cTries} essai${cTries>1?'s':''} !`}
+  if(i===cT){c.classList.add('win');c.textContent='★';cDone=true;games[cN].push(cTries);$('#cMsg').textContent=`Trouvée en ${cTries} essai${cTries>1?'s':''} !`}
   else{c.textContent=i+1;$('#cMsg').textContent='Raté, continuez…'}
   cUpd();
 });
 $('#cSeg').addEventListener('click',e=>{const b=e.target.closest('button');if(b){cN=+b.dataset.n;cNew()}});
 $('#cNew').addEventListener('click',cNew);
+$('#cClear').addEventListener('click',()=>{games[cN].length=0;cUpd()});
 
 /* --- Grover --- */
 let N=16,t=0,a=[],ops=0,col=false,meas=-1,last='start',pPrev=0,busy=false,prob=false;
