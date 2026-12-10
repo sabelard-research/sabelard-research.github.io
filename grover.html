@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Simulateur de Grover</title>
-<meta name="claude:search" content="Simulateur interactif de l'algorithme de recherche quantique de Grover, en français, pour une présentation à des lycéens. On joue d'abord à retrouver une carte cachée parmi 16, puis on applique oracle et diffusion sur un diagramme en barres d'amplitudes et on mesure. Un duel classique contre quantique et des réponses aux questions fréquentes complètent la page.">
+<meta name="claude:search" content="Simulateur interactif de l'algorithme de recherche quantique de Grover, en français, pour une présentation à des lycéens. On joue d'abord à retrouver une carte cachée parmi 16, puis on applique oracle et diffusion sur un diagramme en barres d'amplitudes et on mesure. Un diagramme montre la même chose comme une rotation dans le plan bonne carte / mauvaises cartes. Un duel classique contre quantique et des réponses aux questions fréquentes complètent la page.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Lexend:wght@500;700&family=Atkinson+Hyperlegible:wght@400;700&display=swap" rel="stylesheet">
 <style>
@@ -144,6 +144,16 @@ dl.st dt{color:var(--mute)}dl.st dd{margin:0;text-align:right;font-weight:700;wh
 @media(max-width:860px){.low{grid-template-columns:minmax(0,1fr)}}
 .fig{position:relative;min-height:240px}.fig>svg{position:absolute;inset:0;width:100%;height:100%}
 svg text{font:14px "Atkinson Hyperlegible",sans-serif;fill:var(--mute);paint-order:stroke;stroke:var(--tint);stroke-width:4px}
+.geo{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px;margin-top:28px;align-items:center}
+   @media(max-width:760px){.geo{grid-template-columns:minmax(0,1fr)}}
+.gfig{min-height:340px}
+.gval span{white-space:nowrap;margin-right:18px}
+.geo ul{padding-left:22px;margin:10px 0}
+.geo li{margin-bottom:6px}
+.gval{font-weight:700;font-variant-numeric:tabular-nums}
+ .dots{display:grid;grid-template-columns:repeat(20,minmax(0,1fr));gap:4px;margin:12px 0}
+ .dots i{aspect-ratio:1;border-radius:50%;background:var(--line)}
+ .dots i.ok{background:var(--hot)}
 .dots{display:grid;grid-template-columns:repeat(20,minmax(0,1fr));gap:4px;margin:12px 0}
 .dots i{aspect-ratio:1;border-radius:50%;background:var(--line)}
 .dots i.ok{background:var(--hot)}
@@ -180,6 +190,19 @@ svg text{font:14px "Atkinson Hyperlegible",sans-serif;fill:var(--mute);paint-ord
         <label class="tg"><input type="checkbox" id="showT" checked> Montrer la bonne carte</label>
         <label class="tg"><input type="checkbox" id="hideB"> Mode réaliste : barres invisibles</label>
       </div>
+    </div>
+  </div>
+   <div class="geo panel">
+    <div class="fig gfig"><svg id="geo" role="img" aria-label="L'état quantique dessiné comme une flèche dans le plan formé par l'axe des mauvaises cartes et l'axe de la bonne carte"></svg></div>
+    <div>
+      <h3>La même chose, vue comme une rotation</h3>
+      <p class="muted" style="margin-top:8px">L'état reste toujours dans un plan à deux axes : <b>|w⊥⟩</b>, toutes les mauvaises cartes ensemble, et <b>|w⟩</b>, la bonne carte. La probabilité de gagner vaut sin²φ, où φ est l'angle de la flèche.</p>
+      <ul>
+        <li><b>Oracle</b> : miroir par rapport à l'axe des mauvaises cartes (φ devient −φ).</li>
+        <li><b>Diffusion</b> : miroir par rapport à la droite de départ |s⟩, à l'angle θ (φ devient 2θ − φ).</li>
+        <li>Deux miroirs à la suite font une <b>rotation de 2θ</b> : c'est une itération.</li>
+      </ul>
+      <p id="geoTxt" class="gval"></p>
     </div>
   </div>
   <div class="low">
@@ -271,7 +294,7 @@ kbd{font:700 14px Lexend,sans-serif;border:1px solid var(--line);border-bottom-w
 const $=s=>document.querySelector(s);
 const f0=new Intl.NumberFormat('fr-FR',{maximumFractionDigits:0});
 const f1=new Intl.NumberFormat('fr-FR',{maximumFractionDigits:1});
-const pc=x=>f0.format(x*100)+' %';
+const pc=x=>f0.format(x*100)+'\u00a0%'
 const rnd=n=>Math.floor(Math.random()*n);
 const theta=n=>Math.asin(1/Math.sqrt(n));
 const kOpt=n=>Math.max(1,Math.round(Math.PI/(4*theta(n))-.5));
@@ -284,7 +307,7 @@ function route(){
   let v=location.hash.slice(1);if(!views.includes(v))v='defi';cur=v;
   views.forEach(n=>{$('#v-'+n).hidden=n!==v});
   document.querySelectorAll('.tabs a').forEach(a=>a.setAttribute('aria-current',a.getAttribute('href')==='#'+v?'page':'false'));
-  if(v==='grover')drawChart();
+  if(v==='grover'){drawChart();drawGeo()}
 }
 
 /* --- défi classique --- */
@@ -319,11 +342,15 @@ $('#cNew').addEventListener('click',cNew);
 $('#cClear').addEventListener('click',()=>{games[cN].length=0;cUpd()});
 
 /* --- Grover --- */
-let N=16,t=0,a=[],ops=0,col=false,meas=-1,last='start',pPrev=0,busy=false,prob=false;
+let N=16,t=0,a=[],ops=0,col=false,meas=-1,last='start',prev='start',pPrev=0,phiPrev=null,busy=false,prob=false;
 const cols=$('#cols'),bars=$('#bars');
 const pT=()=>a[t]**2;
+const phi=()=>{const j=t===0?1:0;return Math.atan2(a[t],a[j]*Math.sqrt(N-1))};
+const f2=new Intl.NumberFormat('fr-FR',{minimumFractionDigits:2,maximumFractionDigits:2});
+const sg=x=>(x<0?'−':'+')+f2.format(Math.abs(x));
+const deg=x=>f1.format(x*180/Math.PI).replace('-','−')+'°';
 function qReset(){
-  t=rnd(N);a=Array(N).fill(1/Math.sqrt(N));ops=0;col=false;meas=-1;last='start';pPrev=pT();
+  t=rnd(N);a=Array(N).fill(1/Math.sqrt(N));ops=0;col=false;meas=-1;last='start';prev='start';phiPrev=null;pPrev=pT();
   document.querySelectorAll('#qSeg button').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.n===N));
   cols.innerHTML=`<div class="axis"></div><span class="sc" id="s1" style="top:0"></span><span class="sc" id="s0" style="top:50%"></span><span class="sc" id="s2" style="top:100%"></span>`
     +a.map((_,i)=>`<div class="col" data-i="${i}"><div class="bar"></div></div>`).join('')
@@ -345,18 +372,25 @@ function qUpd(){
   $('#qP').textContent=pc(col?(meas===t?1:0):pT());$('#qOps').textContent=ops;
   $('#qOpt').textContent=`${k} (${pc(pK(N,k))})`;
   ['#bO','#bD','#bI','#bM','#bRun'].forEach(s=>$(s).disabled=col||busy);
-  $('#cap').innerHTML=caption();drawChart();
+  $('#cap').innerHTML=caption();drawChart();drawGeo();
 }
 function caption(){
-  const p=pT();
+  const p=pT(); th=theta(N);
   if(col)return meas===t?`<b>Mesuré : la carte ${meas+1}. C'est la bonne !</b> La mesure a figé l'état : pour rejouer, il faut tout recommencer.`
     :`<b>Mesuré : la carte ${meas+1}. Raté.</b> La mesure est aléatoire et elle a détruit l'état. Recommencez.`;
-  if(last==='start')return `Au départ, toutes les cartes ont la même amplitude, 1/√${N} ≈ ${f1.format(1/Math.sqrt(N))}. Mesurer maintenant revient à tirer au hasard : 1 chance sur ${N}.`;
-  if(last==='o')return a[t]<0?`<b>Oracle.</b> Il retourne l'amplitude de la bonne carte, qui passe sous zéro. Sa probabilité (le carré) ne change pas : rien n'est encore gagné, mais la carte est « marquée ».`
-    :`<b>Deux oracles de suite s'annulent :</b> la barre est revenue à sa place.`;
-  if(Math.abs(p-pPrev)<1e-9)return `<b>Diffusion sans oracle avant :</b> chaque barre est déjà à la moyenne, rien ne bouge.`;
-  if(p>pPrev)return `<b>Diffusion</b> (inversion autour de la moyenne). Chaque barre est renvoyée de l'autre côté de la ligne pointillée. La bonne carte, loin en dessous, rebondit très haut : ${pc(p)}.`;
-  return `<b>Une itération de trop !</b> On a dépassé la cible : la probabilité redescend à ${pc(p)}.`;
+   if(last==='start')return `Au départ, toutes les cartes ont la même amplitude, 1/√${N} ≈ ${f1.format(1/Math.sqrt(N))}. Dans le plan ci-dessous, l'état |s⟩ fait un angle θ = ${deg(th)} avec l'axe des mauvaises cartes. Mesurer maintenant revient à tirer au hasard : 1 chance sur ${N}.`;
+  if(last==='o'){
+    if(prev==='o')return `<b>Deux oracles de suite s'annulent.</b> L'oracle est un miroir : l'appliquer deux fois ramène exactement à l'état précédent. Ce deuxième appel est perdu.`;
+    return `<b>Oracle.</b> Miroir par rapport à l'axe des mauvaises cartes : φ devient −φ. L'amplitude de la bonne carte change de signe (${sg(-a[t])} → ${sg(a[t])}), mais sa probabilité, le carré, reste ${pc(p)}.`;
+  }
+  if(prev==='d')return `<b>Deux diffusions de suite s'annulent.</b> La diffusion est elle aussi un miroir (par rapport à |s⟩) : la refaire ramène exactement à l'état d'avant, ${pc(p)}.`;
+  if(Math.abs(Math.sin(phi()-th))<1e-9)return prev==='start'?`<b>Diffusion sans effet.</b> L'état de départ est sur le miroir |s⟩ : la réflexion ne le bouge pas. Il faut d'abord un oracle.`
+    :`<b>Retour au départ.</b> L'état est revenu sur le miroir |s⟩ (au signe près) : la diffusion ne le bouge pas, et la probabilité est celle du début, ${pc(p)}. Le cycle recommence.`;
+  const ps=((phi()%Math.PI)+Math.PI)%Math.PI,over=Math.round((ps-Math.PI/2)/(2*th));
+  if(ps<Math.PI/2&&p>pPrev+1e-9)return `<b>Diffusion</b> (miroir autour de la moyenne). La bonne carte, loin sous la moyenne, rebondit : ${pc(p)}. Oracle + diffusion = une rotation de 2θ = ${deg(2*th)} vers la bonne carte.`;
+  if(ps<Math.PI/2)return `<b>Le cycle recommence.</b> L'état a fait un demi-tour et pointe presque à l'opposé de son départ. Comme |ψ⟩ et −|ψ⟩ donnent les mêmes probabilités, on est revenu au plus bas (${pc(p)}) : la probabilité va remonter. L'algorithme est périodique.`;
+  if(over<=0)return `<b>Diffusion.</b> La flèche est tout près de l'axe de la bonne carte : ${pc(p)}. C'est le moment de mesurer !`;
+  return `<b>${over} itération${over>1?'s':''} de trop.</b> La flèche a dépassé l'axe de la bonne carte de ${deg(ps-Math.PI/2)} : la probabilité redescend à ${pc(p)}.`;
 }
 function oracle(){if(col)return;pPrev=pT();a[t]=-a[t];ops++;last='o';qUpd()}
 function diffuse(){if(col)return;pPrev=pT();const m=a.reduce((s,x)=>s+x,0)/N;a=a.map(x=>2*m-x);last='d';qUpd()}
@@ -402,6 +436,39 @@ function drawChart(){
   svg.innerHTML=`<path d="${d}" fill="none" stroke="var(--cob)" stroke-width="2" opacity=".35"/>`+g;
 }
 const ro=new ResizeObserver(drawChart);ro.observe(svg);
+
+/* --- rotation --- */
+const gsvg=$('#geo');
+function drawGeo(){
+  const W=gsvg.clientWidth,H=gsvg.clientHeight;if(!W||!H)return;
+  const cx=W/2,cy=H/2,R=Math.min(W,H)/2-46,th=theta(N);
+  const P=(r,f)=>[(cx+r*Math.cos(f)).toFixed(1),(cy-r*Math.sin(f)).toFixed(1)];
+  const ln=(f,st)=>{const[x1,y1]=P(R+22,f),[x2,y2]=P(R+22,f+Math.PI);return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" ${st}/>`};
+  const vec=(f,c,mk,w)=>{const[x,y]=P(R,f);return `<line x1="${cx}" y1="${cy}" x2="${x}" y2="${y}" stroke="${c}" stroke-width="${w}" marker-end="url(#${mk})"/>`};
+  let g=`<defs><marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--hot)"/></marker><marker id="ag" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--mute)"/></marker></defs>`;
+  g+=`<circle cx="${cx}" cy="${cy}" r="${R}" fill="none" stroke="var(--line)" stroke-width="2"/>`;
+  g+=ln(0,'stroke="var(--ink)" stroke-width="2"')+ln(Math.PI/2,'stroke="var(--ink)" stroke-width="2"');
+  g+=ln(th,'stroke="var(--cob)" stroke-width="2.5" stroke-dasharray="8 6"');
+  const[lx,ly]=P(R+22,0),[tx,ty]=P(R+22,Math.PI/2),[sx,sy]=P(R*0.8,th);
+  g+=`<text x="${lx}" y="${+ly+24}" text-anchor="end">|w⊥⟩ mauvaises</text>`;
+  g+=`<text x="${+tx+10}" y="${+ty+14}">|w⟩ bonne carte</text>`;
+  g+=`<text x="${sx}" y="${+sy-14}" text-anchor="middle" style="fill:var(--cob);font-weight:700">miroir |s⟩</text>`;
+  let txt;
+  if(col&&meas!==t){txt='Après une mesure ratée, l’état a quitté ce plan.'}
+  else{
+    const f=col?Math.PI/2:phi();
+    if(phiPrev!==null&&!col){
+      g+=vec(phiPrev,'var(--mute)','ag',3);
+      let d=f-phiPrev;d=Math.atan2(Math.sin(d),Math.cos(d));
+      if(Math.abs(d)>1e-6){const r=R*0.3,[x1,y1]=P(r,phiPrev),[x2,y2]=P(r,phiPrev+d);g+=`<path d="M${x1} ${y1}A${r} ${r} 0 0 ${d>0?0:1} ${x2} ${y2}" fill="none" stroke="var(--hot)" stroke-width="2.5" stroke-dasharray="4 4"/>`}
+    }
+    g+=vec(f,'var(--hot)','ah',5);
+    const[vx,vy]=P(R+30,f);g+=`<text x="${vx}" y="${+vy+5}" text-anchor="middle" style="fill:var(--hot);font-weight:700">|ψ⟩</text>`;
+    txt=`<span>θ = ${deg(th)}</span><span>φ = ${deg(f)}</span><span>P = sin²φ = ${pc(Math.sin(f)**2)}</span>`;
+  }
+  gsvg.innerHTML=g;$('#geoTxt').innerHTML=txt;
+}
+const ro2=new ResizeObserver(drawGeo);ro2.observe(gsvg);
 
 /* --- duel --- */
 const fmtD=us=>{const s=us/1e6;
