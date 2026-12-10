@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Simulateur de Grover</title>
+<meta name="claude:search" content="Simulateur interactif de l'algorithme de recherche quantique de Grover, en français, pour une présentation à des lycéens. On joue d'abord à retrouver une carte cachée parmi 16, puis on applique oracle et diffusion sur un diagramme en barres d'amplitudes et on mesure. Un duel classique contre quantique et des réponses aux questions fréquentes complètent la page.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Lexend:wght@500;700&family=Atkinson+Hyperlegible:wght@400;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday, learning: a lively classroom demo readable from the back of the room
+   IDEA a card game table: one winning card among N, played classically then quantumly
+   PICTURE the amplitude bars, large, moving as oracle and diffusion are pressed
+   COLOUR white ground, cobalt band and bars, hot pink for the winning card; deep ink-blue at night
+   TYPE Lexend display + Atkinson Hyperlegible text
+   LAYOUT laptop: bars left (2/3), controls right; phone: title, bars, controls */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0d1226);--ink:light-dark(#121633,#eef0ff);--mute:light-dark(#555b7e,#a7acca);--cob:light-dark(#2a45d8,#8296ff);--band:light-dark(#2a45d8,#18237a);--tint:light-dark(#eef1ff,#171e40);--line:light-dark(#d3d9f5,#2c3566);--hot:light-dark(#e8195c,#ff5f8f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:17px/1.55 "Atkinson Hyperlegible",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Lexend,system-ui,sans-serif;line-height:1.08;letter-spacing:-.02em;margin:0;text-wrap:balance}
+h2{font-size:clamp(26px,3.2vw,40px)}
+h3{font-size:20px}
+p{margin:0 0 12px}
+.band{padding:clamp(22px,3vw,44px) max(4vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.btn{font:700 16px/1 "Atkinson Hyperlegible",sans-serif;min-height:46px;padding:0 18px;border-radius:12px;border:2px solid var(--cob);background:var(--bg);color:var(--cob);cursor:pointer}
+.btn:hover{background:var(--tint)}
+.btn:focus-visible,a:focus-visible,.card:focus-visible,input:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
+.btn.fill{background:var(--cob);color:var(--bg)}
+.btn.hotb{border-color:var(--hot);color:var(--hot)}
+.btn:disabled{opacity:.38;cursor:not-allowed}
+.seg{display:inline-flex;flex-wrap:wrap;gap:6px}
+.seg button{min-width:52px}
+.seg button[aria-pressed=true]{background:var(--cob);color:var(--bg)}
+.panel{background:var(--tint);border-radius:18px;padding:20px}
+.muted{color:var(--mute)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{background:var(--band);color:#fff;padding-bottom:0}
+.top .wrap{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:16px 32px}
+.top h1{font-size:clamp(30px,4vw,48px)}
+.top p{margin:8px 0 0;max-width:46ch;color:#dfe4ff}
+.tabs{display:flex;flex-wrap:wrap;gap:6px}
+.tabs a{color:#fff;text-decoration:none;font-weight:700;padding:12px 18px;border-radius:14px 14px 0 0;background:rgba(255,255,255,.12)}
+.tabs a[aria-current=page]{background:var(--bg);color:var(--ink)}
+.intro{padding-bottom:clamp(18px,2.4vw,30px)}
+@media(max-width:600px){.top{padding-bottom:16px}.tabs a{border-radius:12px;padding:10px 14px}}
+</style>
+<header class="band top">
+  <div class="wrap">
+    <div class="intro">
+      <h1>Grover : retrouver la carte cachée</h1>
+      <p>Comment un ordinateur quantique fouille une liste plus vite qu'un ordinateur classique.</p>
+    </div>
+    <nav class="tabs" aria-label="Étapes">
+      <a href="#defi">Défi classique</a>
+      <a href="#grover">Algorithme de Grover</a>
+      <a href="#duel">Le duel</a>
+      <a href="#questions">Questions</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+<style>
+.g2{display:grid;grid-template-columns:minmax(0,1.75fr) minmax(0,1fr);gap:clamp(20px,3vw,40px);align-items:start}
+@media(max-width:860px){.g2{grid-template-columns:minmax(0,1fr)}}
+.board{display:grid;grid-template-columns:repeat(var(--c,8),minmax(0,1fr));gap:clamp(6px,1vw,12px)}
+@media(max-width:600px){.board{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.card{aspect-ratio:5/7;border-radius:12px;border:0;cursor:pointer;font:700 clamp(18px,2.4vw,30px) Lexend,sans-serif;color:var(--mute);background:repeating-linear-gradient(45deg,var(--cob) 0 7px,color-mix(in srgb,var(--cob) 78%,#fff) 7px 14px);box-shadow:inset 0 0 0 5px var(--cob),inset 0 0 0 7px #fff;transition:transform .25s}
+.card:hover:not(.up){transform:translateY(-4px)}
+.card.up{background:var(--tint);box-shadow:inset 0 0 0 2px var(--line);cursor:default;animation:flip .3s}
+.card.win{background:var(--hot);color:#fff;box-shadow:none;font-size:clamp(28px,4vw,48px)}
+@keyframes flip{from{transform:scaleX(.1)}to{transform:none}}
+.big{font:700 clamp(54px,7vw,84px)/1 Lexend,sans-serif;color:var(--cob);margin:14px 0 4px}
+.big small{font-size:20px;color:var(--mute);font-weight:500}
+.msg{font-weight:700;min-height:1.6em}
+dl.st{display:grid;grid-template-columns:auto auto;gap:6px 18px;margin:16px 0 0}
+dl.st dt{color:var(--mute)}dl.st dd{margin:0;text-align:right;font-weight:700;white-space:nowrap}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:14px 0}
+.go{color:var(--cob);font-weight:700}
+</style>
+<section id="v-defi" class="band"><div class="wrap g2">
+  <div>
+    <div id="board" class="board" aria-label="Cartes à retourner"></div>
+  </div>
+  <div class="panel">
+    <h2>Défi : trouvez l'étoile</h2>
+    <p style="margin-top:10px">Une seule carte cache l'étoile. Retournez-les une par une. Un ordinateur classique n'a pas mieux à faire : il regarde les cases une à une.</p>
+    <div class="big"><span id="cTries">0</span> <small id="cUnit">essai</small></div>
+    <p id="cMsg" class="msg">À vous de jouer.</p>
+    <div class="row">
+      <span class="seg" id="cSeg"><button class="btn" data-n="8">8</button><button class="btn" data-n="16">16</button><button class="btn" data-n="32">32</button></span>
+      <button id="cNew" class="btn fill">Nouvelle partie</button>
+    </div>
+    <dl class="st">
+      <dt>Parties jouées</dt><dd id="cGames">0</dd>
+      <dt>Moyenne de la salle</dt><dd id="cAvg">–</dd>
+      <dt>Moyenne théorique</dt><dd id="cTh"></dd>
+    </dl>
+    <p style="margin:16px 0 0"><a class="go" href="#grover" id="cGo"></a></p>
+  </div>
+</div></section>
+
+<style>
+.ghead{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px 24px;margin-bottom:18px}
+.bars{position:relative;height:clamp(250px,46vh,430px);background:var(--tint);border-radius:18px}
+.cols{position:absolute;left:50px;right:12px;top:16px;bottom:16px;display:flex;gap:clamp(2px,.5vw,8px)}
+.col{flex:1;position:relative;height:100%}
+.bar{position:absolute;left:8%;right:8%;bottom:50%;height:50%;transform-origin:50% 100%;background:var(--cob);border-radius:4px;transition:transform .6s cubic-bezier(.3,1.3,.5,1)}
+.bar.t{background:var(--hot)}
+.col.hit::after{content:"";position:absolute;left:0;right:0;top:-12px;bottom:-12px;border:3px solid var(--ink);border-radius:8px}
+.axis{position:absolute;left:0;right:0;top:50%;border-top:2px solid var(--ink)}
+.mean{position:absolute;left:-6px;right:-6px;border-top:3px dashed var(--ink);opacity:.75;transition:bottom .6s cubic-bezier(.3,1.3,.5,1)}
+.mean span{position:absolute;right:0;top:-24px;border-radius:6px;font-size:14px;font-weight:700;background:var(--tint);padding:0 4px}
+.sc{position:absolute;left:-46px;width:38px;text-align:right;font-size:14px;color:var(--mute);transform:translateY(-50%)}
+.bars.prob .bar{bottom:0;height:100%}
+.bars.prob .axis{top:100%}
+.bars.prob .mean{display:none}
+.veil{display:none;position:absolute;inset:0;place-items:center;text-align:center;padding:24px;font:700 20px/1.3 Lexend,sans-serif;color:var(--mute)}
+.bars.hide .bar,.bars.hide .mean{opacity:0}
+.bars.hide .veil{display:grid}
+.lbls{display:flex;gap:clamp(2px,.5vw,8px);padding:6px 12px 0 50px;font-size:14px;color:var(--mute);text-align:center}
+.lbls span{flex:1}
+.lbls .t{color:var(--hot);font-weight:700}
+.legend{font-size:15px;margin-top:10px}
+.pbig{font:700 clamp(50px,6vw,76px)/1 Lexend,sans-serif;color:var(--hot);margin:6px 0 2px}
+.btns{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:16px 0}
+.btns .wide{grid-column:1/-1}
+.cap{background:var(--bg);border-radius:12px;padding:12px 14px;min-height:6.5em;font-size:16px}
+.tg{display:flex;gap:10px;align-items:center;margin:8px 0;font-size:16px;cursor:pointer}
+.tg input{width:22px;height:22px;accent-color:var(--cob)}
+.low{display:grid;grid-template-columns:minmax(0,1.75fr) minmax(0,1fr);gap:clamp(20px,3vw,40px);margin-top:28px}
+@media(max-width:860px){.low{grid-template-columns:minmax(0,1fr)}}
+.fig{position:relative;min-height:240px}.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+svg text{font:14px "Atkinson Hyperlegible",sans-serif;fill:var(--mute);paint-order:stroke;stroke:var(--tint);stroke-width:4px}
+.dots{display:grid;grid-template-columns:repeat(20,minmax(0,1fr));gap:4px;margin:12px 0}
+.dots i{aspect-ratio:1;border-radius:50%;background:var(--line)}
+.dots i.ok{background:var(--hot)}
+</style>
+<section id="v-grover" class="band" hidden><div class="wrap">
+  <div class="ghead">
+    <h2>L'algorithme de Grover</h2>
+    <div class="row" style="margin:0"><span class="muted">Nombre de cartes</span>
+      <span class="seg" id="qSeg"><button class="btn" data-n="4">4</button><button class="btn" data-n="8">8</button><button class="btn" data-n="16">16</button><button class="btn" data-n="32">32</button><button class="btn" data-n="64">64</button></span></div>
+  </div>
+  <div class="g2">
+    <div>
+      <div class="bars" id="bars">
+        <div class="cols" id="cols"></div>
+        <div class="veil">Les amplitudes sont invisibles.<br>Seule la mesure donne un résultat.</div>
+      </div>
+      <div class="lbls" id="lbls"></div>
+      <p class="legend muted">Chaque barre est l'<b>amplitude</b> d'une carte ; sa probabilité d'être mesurée est le <b>carré</b> de l'amplitude. En rose, la bonne carte, que seul l'oracle sait reconnaître. En pointillés, la moyenne des amplitudes.</p>
+    </div>
+    <div class="panel">
+      <span class="muted">Probabilité de mesurer la bonne carte</span>
+      <div class="pbig" id="qP">6 %</div>
+      <div class="muted"><b id="qOps" style="color:var(--ink)">0</b> appel(s) à l'oracle · optimum : <b id="qOpt" style="color:var(--ink)"></b></div>
+      <div class="btns">
+        <button class="btn hotb" id="bO" title="Touche O">Oracle</button>
+        <button class="btn" id="bD" title="Touche D">Diffusion</button>
+        <button class="btn fill wide" id="bI" title="Touche I ou Espace">Itération (oracle + diffusion)</button>
+        <button class="btn hotb" id="bM" title="Touche M" style="background:var(--hot);color:#fff">Mesurer</button>
+        <button class="btn" id="bR" title="Touche R">Recommencer</button>
+      </div>
+      <div class="cap" id="cap" aria-live="polite"></div>
+      <div style="margin-top:12px">
+        <span class="seg" id="mode"><button class="btn" data-m="amp" aria-pressed="true">Amplitudes</button><button class="btn" data-m="prob" aria-pressed="false">Probabilités</button></span>
+        <label class="tg"><input type="checkbox" id="showT" checked> Montrer la bonne carte</label>
+        <label class="tg"><input type="checkbox" id="hideB"> Mode réaliste : barres invisibles</label>
+      </div>
+    </div>
+  </div>
+  <div class="low">
+    <div class="panel">
+      <h3>Trop d'itérations, et ça redescend</h3>
+      <p class="muted" style="margin:6px 0 0">Probabilité de succès selon le nombre d'appels à l'oracle. Le point rose, c'est vous.</p>
+      <div class="fig"><svg id="chart" role="img" aria-label="Probabilité de succès en fonction du nombre d'appels à l'oracle"></svg></div>
+    </div>
+    <div class="panel">
+      <h3>Rejouer 100 fois</h3>
+      <p class="muted" style="margin:6px 0 0">Une mesure est aléatoire. On relance 100 fois l'expérience avec le même nombre d'itérations.</p>
+      <div class="dots" id="dots"></div>
+      <p id="runTxt" class="msg"></p>
+      <button class="btn fill" id="bRun">Lancer 100 expériences</button>
+    </div>
+  </div>
+</div></section>
+
+<style>
+.duel{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(16px,3vw,32px);margin:22px 0}
+@media(max-width:700px){.duel{grid-template-columns:minmax(0,1fr)}}
+.side{border-radius:18px;padding:22px;background:var(--tint)}
+.side.q{background:var(--cob);color:var(--bg)}
+.side .n{font:700 clamp(36px,5vw,64px)/1.05 Lexend,sans-serif;overflow-wrap:anywhere;margin:8px 0}
+.track{height:18px;border-radius:9px;background:color-mix(in srgb,currentColor 18%,transparent);margin:14px 0 8px;overflow:hidden}
+.track b{display:block;height:100%;border-radius:9px;background:currentColor;min-width:3px}
+input[type=range]{width:100%;height:44px;accent-color:var(--hot)}
+.nval{font:700 clamp(28px,4vw,44px) Lexend,sans-serif;overflow-wrap:anywhere}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:16px}
+th,td{padding:10px 12px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+th{font-weight:700;color:var(--mute)}
+@media(max-width:600px){table{font-size:13px}th,td{padding:6px 4px}}
+</style>
+<section id="v-duel" class="band" hidden><div class="wrap">
+  <h2>Le duel : classique contre quantique</h2>
+  <p class="muted" style="margin-top:8px">Choisissez la taille de la liste. On compte les essais (ou appels à l'oracle) nécessaires, à raison d'une microseconde par essai.</p>
+  <div class="row"><span class="nval" id="dN"></span><span class="muted" id="dName"></span></div>
+  <input type="range" id="dR" min="0.6" max="15" step="0.1" value="6" aria-label="Taille de la liste (échelle logarithmique)">
+  <div class="row" id="dPre">
+    <button class="btn" data-v="1.2041">16 cartes</button>
+    <button class="btn" data-v="6">Annuaire d'1 million de noms</button>
+    <button class="btn" data-v="12">Code secret à 12 chiffres</button>
+  </div>
+  <div class="duel">
+    <div class="side"><span>Ordinateur classique, en moyenne</span><div class="n" id="dC"></div><span id="dCt"></span><div class="track"><b style="width:100%"></b></div><span class="muted">≈ N / 2 essais</span></div>
+    <div class="side q"><span>Grover</span><div class="n" id="dQ"></div><span id="dQt"></span><div class="track"><b id="dQb"></b></div><span>≈ 0,785 × √N appels, barres à l'échelle</span></div>
+  </div>
+  <p id="dRatio" style="font-weight:700;font-size:20px"></p>
+  <div class="scroll"><table>
+    <thead><tr><th>Taille de la liste</th><th>Classique</th><th>Grover</th><th>Gain</th></tr></thead>
+    <tbody id="dTab"></tbody>
+  </table></div>
+  <p class="muted" style="margin-top:14px">Honnêtement : une opération quantique est bien plus lente et plus fragile qu'une opération classique. L'avantage n'apparaît que pour de très grandes listes, sur des machines corrigées des erreurs qui n'existent pas encore.</p>
+</div></section>
+
+<style>
+.qa{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:20px}
+@media(max-width:760px){.qa{grid-template-columns:minmax(0,1fr)}}
+.qa article{background:var(--tint);border-radius:16px;padding:18px 20px}
+.qa h3{margin-bottom:8px;font-size:19px}
+.qa p{margin:0}
+.plan{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:10px 18px;margin:16px 0 0}
+.plan dt{font:700 20px Lexend,sans-serif;color:var(--cob);white-space:nowrap}
+.plan dd{margin:0}
+.keys{margin-top:28px}
+kbd{font:700 14px Lexend,sans-serif;border:1px solid var(--line);border-bottom-width:3px;border-radius:6px;padding:1px 7px;background:var(--bg)}
+</style>
+<section id="v-questions" class="band" hidden><div class="wrap">
+  <div class="g2">
+    <div>
+      <h2>Les questions naturelles</h2>
+      <div class="qa">
+        <article><h3>« Il essaie toutes les réponses en même temps ? »</h3><p>Non. Sinon une seule étape suffirait. Il manipule des amplitudes qui s'additionnent ou s'annulent (des interférences) et il faut environ √N étapes pour que la bonne réponse domine. Une mesure ne donne qu'un seul résultat.</p></article>
+        <article><h3>« Si l'oracle reconnaît la réponse, on la connaît déjà ? »</h3><p>Reconnaître n'est pas trouver. Vérifier qu'une grille de sudoku remplie est juste est facile ; trouver la solution est difficile. L'oracle sait seulement <b>vérifier</b> une proposition.</p></article>
+        <article><h3>« Pourquoi pas plein d'itérations, pour être sûr ? »</h3><p>Chaque itération fait tourner l'état d'un petit angle vers la bonne réponse. Au-delà de l'optimum, on la dépasse et la probabilité redescend. Il faut s'arrêter au bon moment.</p></article>
+        <article><h3>« Une amplitude négative, ça veut dire quoi ? »</h3><p>Une probabilité ne peut pas être négative, une amplitude si. La probabilité est le carré de l'amplitude. C'est le signe qui permet aux amplitudes de se renforcer ou de s'annuler.</p></article>
+        <article><h3>« Et l'algorithme de Shor ? »</h3><p>Publié par Peter Shor en 1994, il factorise les grands nombres exponentiellement plus vite qu'on ne sait le faire classiquement, ce qui menacerait le chiffrement RSA. Grover, lui, ne fait « que » réduire les essais à leur racine carrée : contre lui, il suffit de doubler la longueur des clés.</p></article>
+        <article><h3>« Peut-on faire mieux que Grover ? »</h3><p>Pas pour une recherche sans aucune structure : on a démontré qu'aucun algorithme quantique ne peut descendre sous environ √N appels. Grover (1996) est optimal.</p></article>
+      </div>
+    </div>
+    <aside class="panel">
+      <h3>Déroulé suggéré, 15 minutes</h3>
+      <dl class="plan">
+        <dt>0–2</dt><dd>Le problème : retrouver une carte parmi N, sans aucun indice.</dd>
+        <dt>2–4</dt><dd>Défi classique avec un volontaire, 16 cartes. Noter le nombre d'essais.</dd>
+        <dt>4–8</dt><dd>Grover avec 4 cartes : oracle, diffusion, mesure. Gagné à coup sûr.</dd>
+        <dt>8–11</dt><dd>16 cartes : 3 itérations, puis une de trop. Lancer 100 expériences.</dd>
+        <dt>11–13</dt><dd>Le duel : 1 million de noms, puis un code à 12 chiffres.</dd>
+        <dt>13–15</dt><dd>Questions, ouverture sur Shor et la cryptographie.</dd>
+      </dl>
+      <div class="keys">
+        <h3>Raccourcis clavier</h3>
+        <p style="margin-top:8px"><kbd>1</kbd>–<kbd>4</kbd> onglets · <kbd>O</kbd> oracle · <kbd>D</kbd> diffusion · <kbd>I</kbd> ou <kbd>Espace</kbd> itération · <kbd>M</kbd> mesurer · <kbd>R</kbd> recommencer</p>
+      </div>
+    </aside>
+  </div>
+</div></section>
+</main>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const f0=new Intl.NumberFormat('fr-FR',{maximumFractionDigits:0});
+const f1=new Intl.NumberFormat('fr-FR',{maximumFractionDigits:1});
+const pc=x=>f0.format(x*100)+' %';
+const rnd=n=>Math.floor(Math.random()*n);
+const theta=n=>Math.asin(1/Math.sqrt(n));
+const kOpt=n=>Math.max(1,Math.round(Math.PI/(4*theta(n))-.5));
+const pK=(n,k)=>Math.sin((2*k+1)*theta(n))**2;
+
+/* --- routing --- */
+const views=['defi','grover','duel','questions'];
+let cur='defi';
+function route(){
+  let v=location.hash.slice(1);if(!views.includes(v))v='defi';cur=v;
+  views.forEach(n=>{$('#v-'+n).hidden=n!==v});
+  document.querySelectorAll('.tabs a').forEach(a=>a.setAttribute('aria-current',a.getAttribute('href')==='#'+v?'page':'false'));
+  if(v==='grover')drawChart();
+}
+
+/* --- défi classique --- */
+let cN=16,cT=0,cTries=0,cDone=false;const games=[];
+const board=$('#board');
+function cNew(){
+  cT=rnd(cN);cTries=0;cDone=false;
+  board.style.setProperty('--c',cN===8?4:8);
+  board.innerHTML=Array.from({length:cN},(_,i)=>`<button class="card" data-i="${i}" aria-label="Carte ${i+1}"></button>`).join('');
+  document.querySelectorAll('#cSeg button').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.n===cN));
+  $('#cMsg').textContent='À vous de jouer.';cUpd();
+}
+function cUpd(){
+  $('#cTries').textContent=cTries;$('#cUnit').textContent=cTries>1?'essais':'essai';
+  $('#cGames').textContent=games.length;
+  $('#cAvg').textContent=games.length?f1.format(games.reduce((s,x)=>s+x,0)/games.length)+' essais':'–';
+  $('#cTh').textContent=f1.format((cN+1)/2)+' essais';
+  const k=kOpt(cN);$('#cGo').textContent=`Avec Grover, ${cN} cartes : ${k} appels à l'oracle, ${pc(pK(cN,k))} de réussite →`;
+}
+board.addEventListener('click',e=>{
+  const c=e.target.closest('.card');if(!c||cDone||c.classList.contains('up'))return;
+  const i=+c.dataset.i;cTries++;c.classList.add('up');
+  if(i===cT){c.classList.add('win');c.textContent='★';cDone=true;games.push(cTries);$('#cMsg').textContent=`Trouvée en ${cTries} essai${cTries>1?'s':''} !`}
+  else{c.textContent=i+1;$('#cMsg').textContent='Raté, continuez…'}
+  cUpd();
+});
+$('#cSeg').addEventListener('click',e=>{const b=e.target.closest('button');if(b){cN=+b.dataset.n;cNew()}});
+$('#cNew').addEventListener('click',cNew);
+
+/* --- Grover --- */
+let N=16,t=0,a=[],ops=0,col=false,meas=-1,last='start',pPrev=0,busy=false,prob=false;
+const cols=$('#cols'),bars=$('#bars');
+const pT=()=>a[t]**2;
+function qReset(){
+  t=rnd(N);a=Array(N).fill(1/Math.sqrt(N));ops=0;col=false;meas=-1;last='start';pPrev=pT();
+  document.querySelectorAll('#qSeg button').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.n===N));
+  cols.innerHTML=`<div class="axis"></div><span class="sc" id="s1" style="top:0"></span><span class="sc" id="s0" style="top:50%"></span><span class="sc" id="s2" style="top:100%"></span>`
+    +a.map((_,i)=>`<div class="col" data-i="${i}"><div class="bar"></div></div>`).join('')
+    +`<div class="mean" id="mean"><span>moyenne</span></div>`;
+  $('#dots').innerHTML='<i></i>'.repeat(100);$('#runTxt').textContent='';
+  qUpd();
+}
+function qUpd(){
+  const showT=$('#showT').checked||col;
+  bars.classList.toggle('prob',prob);bars.classList.toggle('hide',$('#hideB').checked&&!col);
+  document.querySelectorAll('#cols .col').forEach((c,i)=>{
+    const b=c.firstChild;b.style.transform=`scaleY(${prob?a[i]**2:a[i]})`;
+    b.classList.toggle('t',i===t&&showT);c.classList.toggle('hit',i===meas);
+  });
+  const m=a.reduce((s,x)=>s+x,0)/N;$('#mean').style.bottom=`calc(50% + ${m*50}%)`;
+  $('#s1').textContent=prob?'100 %':'+1';$('#s0').textContent=prob?'50 %':'0';$('#s2').textContent=prob?'0':'−1';
+  $('#lbls').innerHTML=N<=16?a.map((_,i)=>`<span class="${i===t&&showT?'t':''}">${i===t&&showT?'★':i+1}</span>`).join(''):'';
+  const k=kOpt(N);
+  $('#qP').textContent=pc(col?(meas===t?1:0):pT());$('#qOps').textContent=ops;
+  $('#qOpt').textContent=`${k} (${pc(pK(N,k))})`;
+  ['#bO','#bD','#bI','#bM','#bRun'].forEach(s=>$(s).disabled=col||busy);
+  $('#cap').innerHTML=caption();drawChart();
+}
+function caption(){
+  const p=pT();
+  if(col)return meas===t?`<b>Mesuré : la carte ${meas+1}. C'est la bonne !</b> La mesure a figé l'état : pour rejouer, il faut tout recommencer.`
+    :`<b>Mesuré : la carte ${meas+1}. Raté.</b> La mesure est aléatoire et elle a détruit l'état. Recommencez.`;
+  if(last==='start')return `Au départ, toutes les cartes ont la même amplitude, 1/√${N} ≈ ${f1.format(1/Math.sqrt(N))}. Mesurer maintenant revient à tirer au hasard : 1 chance sur ${N}.`;
+  if(last==='o')return a[t]<0?`<b>Oracle.</b> Il retourne l'amplitude de la bonne carte, qui passe sous zéro. Sa probabilité (le carré) ne change pas : rien n'est encore gagné, mais la carte est « marquée ».`
+    :`<b>Deux oracles de suite s'annulent :</b> la barre est revenue à sa place.`;
+  if(Math.abs(p-pPrev)<1e-9)return `<b>Diffusion sans oracle avant :</b> chaque barre est déjà à la moyenne, rien ne bouge.`;
+  if(p>pPrev)return `<b>Diffusion</b> (inversion autour de la moyenne). Chaque barre est renvoyée de l'autre côté de la ligne pointillée. La bonne carte, loin en dessous, rebondit très haut : ${pc(p)}.`;
+  return `<b>Une itération de trop !</b> On a dépassé la cible : la probabilité redescend à ${pc(p)}.`;
+}
+function oracle(){if(col)return;pPrev=pT();a[t]=-a[t];ops++;last='o';qUpd()}
+function diffuse(){if(col)return;pPrev=pT();const m=a.reduce((s,x)=>s+x,0)/N;a=a.map(x=>2*m-x);last='d';qUpd()}
+let pPrevIter=0;
+function oracleBtn(){pPrevIter=pT();oracle()}
+function iterate(){
+  if(col||busy)return;pPrevIter=pT();oracle();busy=true;qUpd();
+  setTimeout(()=>{busy=false;diffuse()},window.matchMedia('(prefers-reduced-motion: reduce)').matches?0:700);
+}
+function measure(){
+  if(col||busy)return;let r=Math.random(),i=0;
+  for(;i<N-1;i++){r-=a[i]**2;if(r<0)break}
+  col=true;meas=i;a=a.map((_,j)=>j===i?1:0);qUpd();
+}
+function runs(){
+  if(col)return;const p=pT();let ok=0;
+  $('#dots').innerHTML=Array.from({length:100},()=>{const w=Math.random()<p;ok+=w;return `<i class="${w?'ok':''}"></i>`}).join('');
+  $('#runTxt').textContent=`${ok} réussites sur 100, après ${ops} appel${ops>1?'s':''} à l'oracle (théorie : ${pc(p)}).`;
+}
+$('#bO').addEventListener('click',oracleBtn);$('#bD').addEventListener('click',diffuse);$('#bI').addEventListener('click',iterate);
+$('#bM').addEventListener('click',measure);$('#bR').addEventListener('click',qReset);$('#bRun').addEventListener('click',runs);
+$('#qSeg').addEventListener('click',e=>{const b=e.target.closest('button');if(b){N=+b.dataset.n;qReset()}});
+$('#mode').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;prob=b.dataset.m==='prob';document.querySelectorAll('#mode button').forEach(x=>x.setAttribute('aria-pressed',x===b));qUpd()});
+$('#showT').addEventListener('change',qUpd);$('#hideB').addEventListener('change',qUpd);
+
+/* --- courbe --- */
+const svg=$('#chart');
+function drawChart(){
+  const W=svg.clientWidth,H=svg.clientHeight;if(!W||!H)return;
+  const k0=kOpt(N),K=Math.max(4,2*k0+1,ops+1),l=48,r=16,tp=18,b=44;
+  const X=k=>l+k/K*(W-l-r),Y=p=>tp+(1-p)*(H-tp-b);
+  let d='';for(let s=0;s<=240;s++){const x=s/240*K;d+=(s?'L':'M')+X(x).toFixed(1)+' '+Y(pK(N,x)).toFixed(1)}
+  let g=[0,.5,1].map(p=>`<line x1="${l}" x2="${W-r}" y1="${Y(p)}" y2="${Y(p)}" stroke="var(--line)"/><text x="${l-8}" y="${Y(p)+5}" text-anchor="end">${p*100} %</text>`).join('');
+  const step=W<520&&K>8?2:1;
+  for(let k=0;k<=K;k++){
+    if(k%step===0)g+=`<text x="${X(k)}" y="${H-b+22}" text-anchor="middle">${k}</text>`;
+    g+=`<circle cx="${X(k)}" cy="${Y(pK(N,k))}" r="4.5" fill="var(--cob)"/>`;
+  }
+  g+=`<text x="${(l+W-r)/2}" y="${H-4}" text-anchor="middle">appels à l'oracle</text>`;
+  const pc_=col?(meas===t?1:0):pT(),cx=X(ops),cy=Y(pc_);
+  g+=`<circle cx="${cx}" cy="${cy}" r="10" fill="var(--hot)" stroke="var(--tint)" stroke-width="3"/>`;
+  g+=`<text x="${cx+(cx>W-90?-16:16)}" y="${Math.max(cy-12,tp+14)}" text-anchor="${cx>W-90?'end':'start'}" style="fill:var(--hot);font-weight:700">${pc(pc_)}</text>`;
+  svg.innerHTML=`<path d="${d}" fill="none" stroke="var(--cob)" stroke-width="2" opacity=".35"/>`+g;
+}
+const ro=new ResizeObserver(drawChart);ro.observe(svg);
+
+/* --- duel --- */
+const fmtD=us=>{const s=us/1e6;
+  if(s<1e-3)return f1.format(us)+' µs';if(s<1)return f1.format(s*1e3)+' ms';if(s<60)return f1.format(s)+' s';
+  if(s<3600)return f1.format(s/60)+' min';if(s<86400)return f1.format(s/3600)+' h';if(s<86400*365)return f1.format(s/86400)+' jours';return f1.format(s/31557600)+' ans'};
+const cl=n=>(n+1)/2,qu=n=>Math.max(1,Math.round(Math.PI/4*Math.sqrt(n)));
+const names={6:'un million',9:'un milliard',12:'mille milliards',15:'un million de milliards'};
+function duel(){
+  const v=+$('#dR').value,n=Math.round(10**v),c=cl(n),q=qu(n);
+  $('#dN').textContent=f0.format(n)+' éléments';$('#dName').textContent=names[v]||'';
+  $('#dC').textContent=f0.format(c)+' essais';$('#dCt').textContent='soit '+fmtD(c);
+  $('#dQ').textContent=f0.format(q)+' appels';$('#dQt').textContent='soit '+fmtD(q);
+  $('#dQb').style.width=Math.min(100,q/c*100)+'%';
+  $('#dRatio').textContent=c/q>=1.05?`Grover fait environ ${f0.format(c/q)} fois moins d'appels.`:`Pour une si petite liste, aucun avantage réel.`;
+}
+$('#dR').addEventListener('input',duel);
+$('#dPre').addEventListener('click',e=>{const b=e.target.closest('button');if(b){$('#dR').value=b.dataset.v;duel()}});
+$('#dTab').innerHTML=[16,1e3,1e6,1e9,1e12].map(n=>`<tr><td>${f0.format(n)}</td><td>${f0.format(cl(n))}</td><td>${f0.format(qu(n))}</td><td>× ${f0.format(cl(n)/qu(n))}</td></tr>`).join('');
+
+/* --- clavier --- */
+addEventListener('keydown',e=>{
+  if(e.ctrlKey||e.metaKey||e.altKey)return;const tag=e.target.tagName;
+  if('1234'.includes(e.key)&&e.key!==''&&tag!=='INPUT'){location.hash=views[+e.key-1];return}
+  if(cur!=='grover')return;const k=e.key.toLowerCase();
+  if(k==='o')oracleBtn();else if(k==='d')diffuse();else if(k==='i')iterate();else if(k==='m')measure();else if(k==='r')qReset();
+  else if(k===' '&&tag!=='BUTTON'&&tag!=='INPUT'){e.preventDefault();iterate()}
+});
+
+addEventListener('hashchange',route);
+cNew();qReset();duel();route();
+}
+</script>
+</body>
+</html>
